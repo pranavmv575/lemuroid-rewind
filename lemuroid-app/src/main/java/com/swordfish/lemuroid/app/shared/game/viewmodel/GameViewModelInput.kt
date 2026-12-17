@@ -57,6 +57,8 @@ class GameViewModelInput(
     private val tilt: GameViewModelTilt,
     private val sideEffects: GameViewModelSideEffects,
     private val scope: CoroutineScope,
+    private val onRewindStart: () -> Unit = {},
+    private val onRewindStop: () -> Unit = {},
 ) : DefaultLifecycleObserver {
     private data class SingleAxisEvent(val axis: Int, val action: Int, val keyCode: Int, val port: Int)
 
@@ -311,10 +313,32 @@ class GameViewModelInput(
                         return@safeCollect
                     }
 
+                    if (keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                        if (action == KeyEvent.ACTION_DOWN) {
+                            onRewindStart()
+                        } else if (action == KeyEvent.ACTION_UP) {
+                            onRewindStop()
+                        }
+                        return@safeCollect
+                    }
+
                     if (action == KeyEvent.ACTION_DOWN) {
                         pressedKeys.add(keyCode)
                     } else if (action == KeyEvent.ACTION_UP) {
                         pressedKeys.remove(keyCode)
+                    }
+
+                    val rewindComboPressed =
+                        pressedKeys.contains(KeyEvent.KEYCODE_BUTTON_SELECT) &&
+                            pressedKeys.contains(KeyEvent.KEYCODE_BUTTON_L1)
+                    if (rewindComboPressed) {
+                        onRewindStart()
+                        return@safeCollect
+                    } else if (
+                        action == KeyEvent.ACTION_UP &&
+                        (keyCode == KeyEvent.KEYCODE_BUTTON_SELECT || keyCode == KeyEvent.KEYCODE_BUTTON_L1)
+                    ) {
+                        onRewindStop()
                     }
 
                     shortcuts[device]?.forEach { shortcut ->

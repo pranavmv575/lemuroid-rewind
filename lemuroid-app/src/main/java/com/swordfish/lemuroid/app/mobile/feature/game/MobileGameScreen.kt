@@ -16,7 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
@@ -175,9 +180,14 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
                             .onGloballyPositioned { viewportPosition.value = it.boundsInRoot() },
                 ) {
-                    if (viewModel.isRewindSupported()) {
+                    val rewindEnabled = viewModel.isRewindEnabled().collectAsState().value
+                    val isEditingControls = viewModel.isEditControlShown().collectAsState(false).value
+                    if (viewModel.isRewindSupported() && rewindEnabled) {
                         val isRewinding = viewModel.isRewinding().collectAsState().value
                         val canRewind = viewModel.canRewind().collectAsState().value
+                        val btnOffsetX = viewModel.rewindButtonOffsetX.collectAsState().value
+                        val btnOffsetY = viewModel.rewindButtonOffsetY.collectAsState().value
+                        val btnScale = viewModel.rewindButtonScale.collectAsState().value
 
                         if (isRewinding) {
                             RewindStatusBadge(
@@ -193,9 +203,20 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 modifier =
                                     Modifier
                                         .align(Alignment.BottomEnd)
-                                        .padding(12.dp),
+                                        .padding(12.dp)
+                                        .offset {
+                                            IntOffset(
+                                                btnOffsetX.roundToInt(),
+                                                btnOffsetY.roundToInt(),
+                                            )
+                                        },
+                                scale = btnScale,
+                                isEditing = isEditingControls,
                                 isRewinding = isRewinding,
                                 canRewind = canRewind,
+                                onDrag = { dx, dy ->
+                                    viewModel.nudgeRewindButton(dx, dy)
+                                },
                                 onPressStart = { viewModel.startRewind() },
                                 onPressEnd = { viewModel.stopRewind() },
                             )
@@ -360,6 +381,20 @@ private fun MenuEditTouchControls(
                         )
                     }
                 }
+                if (viewModel.isRewindSupported()) {
+                    val btnScale = viewModel.rewindButtonScale.collectAsState().value
+                    val btnOffsetX = viewModel.rewindButtonOffsetX.collectAsState().value
+                    val btnOffsetY = viewModel.rewindButtonOffsetY.collectAsState().value
+                    MenuEditTouchControlRow(Icons.Default.FastRewind, "Rewind Size", 0f) {
+                        Slider(
+                            value = btnScale,
+                            valueRange = 0.7f..1.8f,
+                            onValueChange = {
+                                viewModel.updateRewindButtonPlacement(btnOffsetX, btnOffsetY, it)
+                            },
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
@@ -407,49 +442,71 @@ private fun MenuEditTouchControlRow(
 @Composable
 private fun RewindHoldButton(
     modifier: Modifier = Modifier,
+    scale: Float,
+    isEditing: Boolean,
     isRewinding: Boolean,
     canRewind: Boolean,
+    onDrag: (Float, Float) -> Unit,
     onPressStart: () -> Unit,
     onPressEnd: () -> Unit,
 ) {
     val backgroundColor =
         when {
+            isEditing -> Color(0xFF1976D2).copy(alpha = 0.75f)
             isRewinding -> Color(0xFFD32F2F).copy(alpha = 0.85f)
             else -> Color.Black.copy(alpha = 0.45f)
         }
     val contentAlpha =
         when {
+            isEditing -> 1f
             isRewinding -> 1f
             canRewind -> 0.85f
             else -> 0.35f
         }
 
+    val buttonSize = (44f * scale).dp
+    val iconSize = (24f * scale).dp
+
+    val gestureModifier =
+        if (isEditing) {
+            Modifier
+                .border(2.dp, Color.White, CircleShape)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onDrag(dragAmount.x, dragAmount.y)
+                    }
+                }
+        } else {
+            Modifier.pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        onPressStart()
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            onPressEnd()
+                        }
+                    },
+                )
+            }
+        }
+
     Box(
         modifier =
             modifier
-                .size(44.dp)
+                .size(buttonSize)
                 .clip(CircleShape)
                 .background(backgroundColor)
                 .alpha(contentAlpha)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = {
-                            onPressStart()
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                onPressEnd()
-                            }
-                        },
-                    )
-                },
+                .then(gestureModifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = Icons.Default.FastRewind,
             contentDescription = "Hold to rewind",
             tint = Color.White,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }

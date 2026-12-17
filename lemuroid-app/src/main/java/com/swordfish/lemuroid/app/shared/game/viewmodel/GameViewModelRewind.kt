@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.game.viewmodel
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.common.coroutines.launchOnState
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
@@ -24,6 +25,7 @@ import timber.log.Timber
 class GameViewModelRewind(
     private val systemCoreConfig: SystemCoreConfig,
     private val retroGameView: GameViewModelRetroGameView,
+    private val settingsManager: SettingsManager,
     private val isLoadingState: () -> Boolean,
     private val scope: CoroutineScope,
 ) : DefaultLifecycleObserver {
@@ -35,10 +37,13 @@ class GameViewModelRewind(
 
     val isSupported: Boolean = systemCoreConfig.statesSupported
 
-    private val config: RewindConfig = configForCore(systemCoreConfig.coreID)
+    private val defaultConfig: RewindConfig = configForCore(systemCoreConfig.coreID)
     private val bufferMutex = Mutex()
     private val snapshots = ArrayDeque<ByteArray>()
     private var totalBytes: Long = 0L
+
+    private val _isEnabled = MutableStateFlow(true)
+    val isEnabled: StateFlow<Boolean> = _isEnabled.asStateFlow()
 
     private val _isRewinding = MutableStateFlow(false)
     val isRewinding: StateFlow<Boolean> = _isRewinding.asStateFlow()
@@ -70,9 +75,23 @@ class GameViewModelRewind(
         }
     }
 
+    private suspend fun readEffectiveConfig(): RewindConfig {
+        val enabled = settingsManager.enableRewind()
+        _isEnabled.value = enabled
+        val userMaxSnapshots = settingsManager.rewindBufferSize().coerceIn(5, 120)
+        val userIntervalMs = settingsManager.rewindIntervalMs().toLongOrNull()?.coerceIn(250L, 5000L)
+            ?: defaultConfig.captureIntervalMs
+        val isHeavy = systemCoreConfig.coreID in HEAVY_CORES
+        return RewindConfig(
+            captureIntervalMs = if (isHeavy) maxOf(userIntervalMs, 1000L) else userIntervalMs,
+            maxSnapshots = if (isHeavy) minOf(userMaxSnapshots, 20) else userMaxSnapshots,
+            maxBufferBytes = defaultConfig.maxBufferBytes,
+        )
+    }
+
     private suspend fun runCaptureLoop() {
+        readEffectiveConfig()
         try {
-            // Wait until at least one frame has rendered (required by PPSSPP / Mupen64Plus).
             retroGameView.waitGLEvent<GLRetroView.GLRetroEvents.FrameRendered>()
         } catch (e: Throwable) {
             Timber.w(e, "Rewind failed waiting for first frame")
@@ -80,8 +99,9 @@ class GameViewModelRewind(
         }
 
         while (true) {
+            val config = readEffectiveConfig()
             delay(config.captureIntervalMs)
-            if (_isRewinding.value || isLoadingState()) continue
+            if (!_isEnabled.value || _isRewinding.value || isLoadingState()) continue
 
             val view = retroGameView.retroGameView ?: continue
             val stateBytes =
@@ -114,7 +134,7 @@ class GameViewModelRewind(
     }
 
     fun startRewind() {
-        if (!isSupported || _isRewinding.value || isLoadingState()) return
+        if (!isSupported || !_isEnabled.value || _isRewinding.value || isLoadingState()) return
 
         _isRewinding.value = true
         rewindJob =

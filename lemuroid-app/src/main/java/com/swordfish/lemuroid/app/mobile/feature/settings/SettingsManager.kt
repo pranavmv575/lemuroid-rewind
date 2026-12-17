@@ -56,6 +56,12 @@ class SettingsManager(private val context: Context, sharedPreferences: Lazy<Shar
 
     suspend fun allowDirectGameLoad() = booleanPreference(R.string.pref_key_allow_direct_game_load, true)
 
+    suspend fun enableRewind() = booleanPreference(R.string.pref_key_enable_rewind, true)
+
+    suspend fun rewindBufferSize() = intPreference(R.string.pref_key_rewind_buffer_size, 30)
+
+    suspend fun rewindIntervalMs() = stringPreference(R.string.pref_key_rewind_interval_ms, "500")
+
     private suspend fun booleanPreference(
         keyId: Int,
         default: Boolean,

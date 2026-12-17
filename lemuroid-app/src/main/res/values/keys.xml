@@ -56,4 +56,10 @@
         <item>@string/shader_filter_names_crt</item>
         <item>@string/shader_filter_names_lcd</item>
     </string-array>
+    <string name="pref_key_enable_rewind" translatable="false">enable_rewind</string>
+    <string name="pref_key_rewind_buffer_size" translatable="false">rewind_buffer_size</string>
+    <string name="pref_key_rewind_interval_ms" translatable="false">rewind_interval_ms</string>
+    <string name="pref_key_rewind_btn_offset_x" translatable="false">rewind_btn_offset_x</string>
+    <string name="pref_key_rewind_btn_offset_y" translatable="false">rewind_btn_offset_y</string>
+    <string name="pref_key_rewind_btn_scale" translatable="false">rewind_btn_scale</string>
 </resources>

@@ -44,6 +44,7 @@ fun AdvancedSettingsScreen(
         }
 
         InputSettings()
+        RewindSettings()
         GeneralSettings(uiState.cache, viewModel, navController)
     }
 }
@@ -151,4 +152,50 @@ private fun FactoryResetDialog(
             }
         },
     )
+}
+
+@Composable
+private fun RewindSettings() {
+    val intervalValues = listOf("250", "500", "1000", "1500")
+    val intervalLabels = listOf("250 ms", "500 ms", "1 s", "1.5 s")
+
+    LemuroidCardSettingsGroup(
+        title = { Text(text = stringResource(id = R.string.settings_category_rewind)) },
+    ) {
+        val rewindEnabled = booleanPreferenceState(R.string.pref_key_enable_rewind, true)
+        LemuroidSettingsSwitch(
+            state = rewindEnabled,
+            title = { Text(text = stringResource(id = R.string.settings_title_enable_rewind)) },
+            subtitle = { Text(text = stringResource(id = R.string.settings_description_enable_rewind)) },
+        )
+        val bufferState =
+            intPreferenceState(
+                key = stringResource(id = R.string.pref_key_rewind_buffer_size),
+                default = 30,
+            )
+        LemuroidSettingsSlider(
+            state = bufferState,
+            steps = 5,
+            valueRange = 10f..60f,
+            enabled = rewindEnabled.value,
+            title = {
+                Text(
+                    text =
+                        stringResource(R.string.settings_title_rewind_buffer_size) +
+                            " (${bufferState.value} snapshots)",
+                )
+            },
+        )
+        LemuroidSettingsList(
+            title = { Text(text = stringResource(R.string.settings_title_rewind_interval)) },
+            items = intervalLabels,
+            enabled = rewindEnabled.value,
+            state =
+                indexPreferenceState(
+                    R.string.pref_key_rewind_interval_ms,
+                    "500",
+                    intervalValues,
+                ),
+        )
+    }
 }

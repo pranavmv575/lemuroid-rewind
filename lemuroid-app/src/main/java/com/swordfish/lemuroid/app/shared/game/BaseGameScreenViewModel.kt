@@ -54,7 +54,7 @@ class BaseGameScreenViewModel(
     controllerConfigsManager: ControllerConfigsManager,
     system: GameSystem,
     systemCoreConfig: SystemCoreConfig,
-    sharedPreferences: SharedPreferences,
+    private val sharedPreferences: SharedPreferences,
     savesManager: SavesManager,
     statesManager: StatesManager,
     statesPreviewManager: StatesPreviewManager,
@@ -119,6 +119,8 @@ class BaseGameScreenViewModel(
             tilt,
             sideEffects,
             viewModelScope,
+            onRewindStart = { rewind.startRewind() },
+            onRewindStop = { rewind.stopRewind() },
         )
     private val touchControls =
         GameViewModelTouchControls(
@@ -149,9 +151,24 @@ class BaseGameScreenViewModel(
         GameViewModelRewind(
             systemCoreConfig = systemCoreConfig,
             retroGameView = retroGameView,
+            settingsManager = settingsManager,
             isLoadingState = { loadingState.value },
             scope = viewModelScope,
         )
+
+    private val rewindBtnOffsetXKey by lazy {
+        appContext.getString(com.swordfish.lemuroid.R.string.pref_key_rewind_btn_offset_x)
+    }
+    private val rewindBtnOffsetYKey by lazy {
+        appContext.getString(com.swordfish.lemuroid.R.string.pref_key_rewind_btn_offset_y)
+    }
+    private val rewindBtnScaleKey by lazy {
+        appContext.getString(com.swordfish.lemuroid.R.string.pref_key_rewind_btn_scale)
+    }
+
+    val rewindButtonOffsetX = MutableStateFlow(sharedPreferences.getFloat(rewindBtnOffsetXKey, 0f))
+    val rewindButtonOffsetY = MutableStateFlow(sharedPreferences.getFloat(rewindBtnOffsetYKey, 0f))
+    val rewindButtonScale = MutableStateFlow(sharedPreferences.getFloat(rewindBtnScaleKey, 1f))
 
     private inline fun withLoading(block: () -> Unit) {
         loadingState.value = true
@@ -224,6 +241,7 @@ class BaseGameScreenViewModel(
 
     fun resetTouchControls() {
         touchControls.resetTouchControls()
+        updateRewindButtonPlacement(0f, 0f, 1f)
     }
 
     fun onScreenOrientationChanged(orientation: TouchControllerSettingsManager.Orientation) {
@@ -285,7 +303,36 @@ class BaseGameScreenViewModel(
 
     fun isRewindSupported(): Boolean = rewind.isSupported
 
+    fun isRewindEnabled(): StateFlow<Boolean> = rewind.isEnabled
+
     fun isRewinding(): StateFlow<Boolean> = rewind.isRewinding
+
+    fun nudgeRewindButton(
+        dx: Float,
+        dy: Float,
+    ) {
+        updateRewindButtonPlacement(
+            rewindButtonOffsetX.value + dx,
+            rewindButtonOffsetY.value + dy,
+            rewindButtonScale.value,
+        )
+    }
+
+    fun updateRewindButtonPlacement(
+        offsetX: Float,
+        offsetY: Float,
+        scale: Float,
+    ) {
+        val clampedScale = scale.coerceIn(0.7f, 1.8f)
+        rewindButtonOffsetX.value = offsetX
+        rewindButtonOffsetY.value = offsetY
+        rewindButtonScale.value = clampedScale
+        sharedPreferences.edit()
+            .putFloat(rewindBtnOffsetXKey, offsetX)
+            .putFloat(rewindBtnOffsetYKey, offsetY)
+            .putFloat(rewindBtnScaleKey, clampedScale)
+            .apply()
+    }
 
     fun canRewind(): StateFlow<Boolean> = rewind.canRewind
 

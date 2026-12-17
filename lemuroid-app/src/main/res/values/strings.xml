@@ -234,4 +234,9 @@
     <string name="tilt_configuration_buttons_l1_r1">L1 - R1</string>
     <string name="tilt_configuration_buttons_l2_r2">L2 - R2</string>
 
+    <string name="settings_category_rewind">Rewind</string>
+    <string name="settings_title_enable_rewind">Enable rewind</string>
+    <string name="settings_description_enable_rewind">Show a hold-to-rewind button on supported cores</string>
+    <string name="settings_title_rewind_buffer_size">Rewind buffer length</string>
+    <string name="settings_title_rewind_interval">Snapshot interval</string>
 </resources>
